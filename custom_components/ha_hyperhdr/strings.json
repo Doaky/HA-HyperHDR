@@ -358,6 +358,12 @@
       "message": "This needs HyperHDR's admin password (reconfigure the integration)"
     }
   },
+  "issues": {
+    "default_password": {
+      "title": "{name} still has HyperHDR's default password",
+      "description": "HyperHDR at {host} accepts its default admin password, which is public: anyone on your network can change its settings and read what they hold. Change it in HyperHDR's web interface, then reconfigure the integration with the new one."
+    }
+  },
   "services": {
     "set_color": {
       "name": "Set color",

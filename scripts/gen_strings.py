@@ -97,6 +97,9 @@ def OUT():
       "entry_not_loaded": {"message": t("This HyperHDR is not loaded","Ce HyperHDR n’est pas chargé")},
       "admin_required": {"message": t("This needs HyperHDR's admin password (reconfigure the integration)","Il faut le mot de passe admin d’HyperHDR (reconfigure l’intégration)")},
      },
+     "issues": {"default_password": {
+       "title": t("{name} still has HyperHDR's default password","{name} a encore le mot de passe par défaut d’HyperHDR"),
+       "description": t("HyperHDR at {host} accepts its default admin password, which is public: anyone on your network can change its settings and read what they hold. Change it in HyperHDR's web interface, then reconfigure the integration with the new one.","HyperHDR sur {host} accepte son mot de passe admin par défaut, qui est public : n’importe qui sur ton réseau peut changer ses réglages et lire ce qu’ils contiennent. Change-le dans l’interface web d’HyperHDR, puis reconfigure l’intégration avec le nouveau.")}},
      "services": {
       "set_color": {"name": t("Set color","Afficher une couleur"), "description": t("Shows a color on the LEDs, above the capture.","Affiche une couleur sur les LEDs, au-dessus de la capture."), "fields": {
          "rgb_color": {"name": t("Color","Couleur"), "description": t("Red, green, blue","Rouge, vert, bleu")},
