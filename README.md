@@ -185,6 +185,10 @@ data:
       time_ms: 200
 ```
 
+`get_config`, `set_config` and `backup` are for Home Assistant's administrators:
+HyperHDR's configuration holds credentials (MQTT, LED devices). Automations can
+use them too.
+
 ## Options
 
 | Option                       | Default  | What it does                                                 |

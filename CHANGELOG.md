@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+
+- `get_config`, `set_config` and `backup` are for Home Assistant's
+  administrators (and automations): HyperHDR's configuration holds credentials.
+
 ## [0.1.0] - 2026-10-21
 
 First release, after seven betas tested against a real HyperHDR 22 and a
