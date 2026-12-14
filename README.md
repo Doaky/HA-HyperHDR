@@ -62,6 +62,10 @@ working after every restart of the machine. A refused default password is not
 sent again (HyperHDR blocks every login after 10 refused ones); a refused
 password of yours asks for the new one (reauthentication).
 
+**New address.** When HyperHDR is found at another address while it is not
+reachable at the known one, Home Assistant asks you before using it: its password
+is sent there.
+
 **Turning the machine off.** Nothing to do: the integration reconnects by
 itself when HyperHDR comes back, as often as needed.
 
