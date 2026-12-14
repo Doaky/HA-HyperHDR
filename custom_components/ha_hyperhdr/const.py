@@ -29,6 +29,8 @@ DEFAULT_STREAM_FPS: Final = 10
 DEFAULT_LED_INTERVAL: Final = 200
 #: HyperHDR's own default admin password, tried when none is given.
 DEFAULT_PASSWORD: Final = "hyperhdr"
+#: Repair raised while the server still has that password (one per entry).
+ISSUE_DEFAULT_PASSWORD: Final = "default_password"
 #: Oldest HyperHDR version supported.
 MIN_VERSION: Final = (21, 0)
 
