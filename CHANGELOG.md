@@ -9,6 +9,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - A repair while HyperHDR still accepts its default admin password.
+- Encrypted connection to HyperHDR (SSL), when adding or reconfiguring the
+  integration. Its certificate is checked, or accepted once by its fingerprint.
 
 ## [0.1.0] - 2026-10-21
 
