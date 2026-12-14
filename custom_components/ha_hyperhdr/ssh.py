@@ -4,13 +4,15 @@ HyperHDR's API has no system command, so the integration logs in over SSH
 with the machine's own user (the one set in Raspberry Pi Imager) and runs
 `sudo systemctl poweroff`. Nothing is installed on the machine: SSH is enough.
 The password is also handed to sudo, which works whether or not sudo asks for
-it. The host key is learnt when SSH is set up, and checked afterwards.
+it. The host key is accepted by the user when SSH is set up, and the password is
+only ever sent to the machine that has it.
 
 No Home Assistant dependency here, so it can be tested against a real server.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import shlex
 from typing import Literal
@@ -55,22 +57,44 @@ class SSHSudoError(SSHError):
     """Logged in, but sudo refused (the user may not use sudo)."""
 
 
-def _known_hosts(host_key: str | None) -> tuple[list[asyncssh.SSHKey], list, list] | None:
+def _known_hosts(host_key: str | None) -> tuple[list[asyncssh.SSHKey], list, list]:
+    """Only this key. Without one asyncssh would accept any machine: refused."""
     if not host_key:
-        return None
-    return ([asyncssh.import_public_key(host_key)], [], [])
+        raise SSHHostKeyError("No SSH key is known for this machine")
+    try:
+        return ([asyncssh.import_public_key(host_key)], [], [])
+    except asyncssh.KeyImportError as err:
+        raise SSHHostKeyError(str(err)) from err
+
+
+async def read_host_key(host: str, port: int) -> str:
+    """The key the machine shows, before any login: nothing is sent to it."""
+    try:
+        async with asyncio.timeout(CONNECT_TIMEOUT):
+            key = await asyncssh.get_server_host_key(host, port)
+    except (OSError, TimeoutError, asyncssh.Error) as err:
+        raise SSHConnectionError(str(err)) from err
+    if key is None:
+        raise SSHConnectionError("No host key")
+    return key.export_public_key("openssh").decode().strip()
+
+
+def fingerprint(host_key: str) -> str:
+    """As `ssh-keygen -l` shows it: SHA256:…"""
+    return asyncssh.import_public_key(host_key).get_fingerprint()
 
 
 async def _connect(
     host: str, port: int, username: str, password: str, host_key: str | None
 ) -> asyncssh.SSHClientConnection:
+    known_hosts = _known_hosts(host_key)
     try:
         return await asyncssh.connect(
             host,
             port=port,
             username=username,
             password=password,
-            known_hosts=_known_hosts(host_key),
+            known_hosts=known_hosts,
             # Only this password: no key from Home Assistant's machine, no agent.
             client_keys=None,
             agent_path=None,
@@ -95,15 +119,11 @@ async def _sudo(conn: asyncssh.SSHClientConnection, command: str, password: str)
         raise SSHSudoError(error or f"exit status {result.exit_status}")
 
 
-async def check(host: str, port: int, username: str, password: str, host_key: str | None = None) -> str:
-    """Logs in and runs a harmless sudo; returns the machine's host key to keep."""
+async def check(host: str, port: int, username: str, password: str, host_key: str | None) -> None:
+    """Logs in, to the machine with this key only, and runs a harmless sudo."""
     conn = await _connect(host, port, username, password, host_key)
     try:
         await _sudo(conn, CHECK, password)
-        key = conn.get_server_host_key()
-        if key is None:
-            raise SSHConnectionError("No host key")
-        return key.export_public_key("openssh").decode().strip()
     finally:
         conn.close()
         await conn.wait_closed()

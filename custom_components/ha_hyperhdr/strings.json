@@ -91,6 +91,14 @@
             }
           }
         }
+      },
+      "ssh_key": {
+        "title": "SSH key of the machine",
+        "description": "{host} shows this SSH key:\n\n`{fingerprint}`\n\nTo be sure it is your machine, compare it with what `ssh-keygen -lf` shows there for the public keys in /etc/ssh (ssh_host_…_key.pub). Submit to accept it: the password is sent only then, and only to the machine with this key."
+      },
+      "ssh_key_changed": {
+        "title": "The machine's SSH key changed",
+        "description": "{host} no longer shows the SSH key accepted before. Its key is now:\n\n`{fingerprint}`\n\nThat is expected after reinstalling the machine. Otherwise, another machine may be posing as yours: do not submit. Submitting sends it the password."
       }
     },
     "error": {
@@ -337,7 +345,7 @@
       "message": "sudo refused: {error}"
     },
     "ssh_host_key": {
-      "message": "The machine's SSH key changed (reinstalled?): save the SSH options again. {error}"
+      "message": "The machine's SSH key changed or is not known (reinstalled?): enter the SSH password again in the options. {error}"
     },
     "ssh_cannot_connect": {
       "message": "Cannot reach the machine over SSH: {error}"

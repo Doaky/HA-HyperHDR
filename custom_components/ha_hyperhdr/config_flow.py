@@ -43,8 +43,9 @@ from .const import (
     DOMAIN,
     MIN_VERSION,
 )
-from .ssh import DEFAULT_SSH_PORT, SSHAuthError, SSHError, SSHHostKeyError, SSHSudoError
+from .ssh import DEFAULT_SSH_PORT, SSHAuthError, SSHError, SSHHostKeyError, SSHSudoError, read_host_key
 from .ssh import check as ssh_check
+from .ssh import fingerprint as ssh_fingerprint
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -251,23 +252,57 @@ class HyperHDRConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class HyperHDROptionsFlow(OptionsFlowWithReload):
+    def __init__(self) -> None:
+        #: Options waiting for the machine's SSH key to be accepted.
+        self._waiting: dict[str, Any] = {}
+        self._ssh_login: dict[str, Any] = {}
+
     async def _ssh(self, values: dict[str, Any], errors: dict[str, str]) -> dict[str, Any] | None:
-        """SSH settings to keep, checked by logging in; `{}` turns SSH off."""
+        """SSH settings to keep; `{}` turns SSH off, None with no error asks for the key.
+
+        Unchanged, they are kept as they are. Otherwise they are checked by
+        logging in, only to the machine whose key was accepted.
+        """
         options = self.config_entry.options
         username = str(values.get(CONF_SSH_USERNAME) or "").strip()
         if not username:
             return {}
         port = int(values.get(CONF_SSH_PORT) or DEFAULT_SSH_PORT)
+        host_key = options.get(CONF_SSH_HOST_KEY)
+        typed = values.get(CONF_SSH_PASSWORD)
         # Left empty, the password kept for the same user stays.
-        password = values.get(CONF_SSH_PASSWORD) or (
-            options.get(CONF_SSH_PASSWORD) if options.get(CONF_SSH_USERNAME) == username else None
-        )
+        password = typed or (options.get(CONF_SSH_PASSWORD) if options.get(CONF_SSH_USERNAME) == username else None)
         if not password:
             errors["ssh"] = "ssh_password_required"
             return None
+        ssh = {CONF_SSH_USERNAME: username, CONF_SSH_PASSWORD: password, CONF_SSH_PORT: port}
+        if host_key:
+            ssh[CONF_SSH_HOST_KEY] = host_key
+            if not typed and port == options.get(CONF_SSH_PORT, DEFAULT_SSH_PORT):
+                return ssh
+            if await self._ssh_check(ssh, errors):
+                return ssh
+            if errors["ssh"] != "ssh_host_key":
+                return None
+            # Reinstalled, or another machine: the user tells.
+            errors.clear()
         try:
-            # A new check learns the machine's key again (after a reinstall).
-            host_key = await ssh_check(self.config_entry.data[CONF_HOST], port, username, password)
+            ssh[CONF_SSH_HOST_KEY] = await read_host_key(self.config_entry.data[CONF_HOST], port)
+        except SSHError:
+            errors["ssh"] = "ssh_cannot_connect"
+            return None
+        self._ssh_login = ssh
+        return None
+
+    async def _ssh_check(self, ssh: dict[str, Any], errors: dict[str, str]) -> bool:
+        try:
+            await ssh_check(
+                self.config_entry.data[CONF_HOST],
+                ssh[CONF_SSH_PORT],
+                ssh[CONF_SSH_USERNAME],
+                ssh[CONF_SSH_PASSWORD],
+                ssh[CONF_SSH_HOST_KEY],
+            )
         except SSHAuthError:
             errors["ssh"] = "ssh_invalid_auth"
         except SSHSudoError:
@@ -279,31 +314,53 @@ class HyperHDROptionsFlow(OptionsFlowWithReload):
         except Exception:
             _LOGGER.exception("Unexpected error while checking SSH")
             errors["ssh"] = "unknown"
-        else:
-            return {
-                CONF_SSH_USERNAME: username,
-                CONF_SSH_PASSWORD: password,
-                CONF_SSH_PORT: port,
-                CONF_SSH_HOST_KEY: host_key,
-            }
-        return None
+        return not errors
+
+    async def async_step_ssh_key(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """The machine's key, new or changed: accepted before the password is sent."""
+        ssh = self._ssh_login
+        if user_input is not None:
+            errors: dict[str, str] = {}
+            if await self._ssh_check(ssh, errors):
+                return self._save(self._waiting, ssh)
+            return self._form(self._waiting, errors)
+        known = self.config_entry.options.get(CONF_SSH_HOST_KEY)
+        return self.async_show_form(
+            step_id="ssh_key_changed" if known else "ssh_key",
+            data_schema=vol.Schema({}),
+            description_placeholders={
+                "host": f"{self.config_entry.data[CONF_HOST]}:{ssh[CONF_SSH_PORT]}",
+                "fingerprint": ssh_fingerprint(ssh[CONF_SSH_HOST_KEY]),
+            },
+        )
+
+    async def async_step_ssh_key_changed(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self.async_step_ssh_key(user_input)
+
+    def _save(self, user_input: dict[str, Any], ssh: dict[str, Any]) -> ConfigFlowResult:
+        data = {
+            key: int(value) if isinstance(value, float) else value
+            for key, value in user_input.items()
+            if key not in SSH_FIELDS and key != "ssh"
+        }
+        prefix = str(data.pop(CONF_NAME_PREFIX, "") or "").strip()
+        if prefix:
+            data[CONF_NAME_PREFIX] = prefix
+        return self.async_create_entry(data={**data, **ssh})
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
-        options = self.config_entry.options
         if user_input is not None:
-            values = dict(user_input)
-            ssh = await self._ssh(values.pop("ssh", {}) or {}, errors)
+            ssh = await self._ssh(user_input.get("ssh") or {}, errors)
             if ssh is not None:
-                data = {
-                    key: int(value) if isinstance(value, float) else value
-                    for key, value in values.items()
-                    if key not in SSH_FIELDS
-                }
-                prefix = str(data.pop(CONF_NAME_PREFIX, "") or "").strip()
-                if prefix:
-                    data[CONF_NAME_PREFIX] = prefix
-                return self.async_create_entry(data={**data, **ssh})
+                return self._save(user_input, ssh)
+            if not errors:
+                self._waiting = user_input
+                return await self.async_step_ssh_key()
+        return self._form(user_input, errors)
+
+    def _form(self, user_input: dict[str, Any] | None, errors: dict[str, str]) -> ConfigFlowResult:
+        options = self.config_entry.options
         current = user_input or {}
         ssh_current = current.get("ssh") or {}
         schema = vol.Schema(
