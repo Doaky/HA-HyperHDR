@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows
   administrators (and automations): HyperHDR's configuration holds credentials.
 - A known HyperHDR announced at another address is no longer followed by itself:
   the integration asks, as its password is sent there.
+- SSH: the password is sent only to a machine whose key you accepted. The key is
+  shown when SSH is set up and when it changes; saving other options no longer
+  logs in, and without a known key nothing is sent.
 
 ## [0.1.0] - 2026-10-21
 
