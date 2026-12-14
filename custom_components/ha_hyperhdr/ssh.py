@@ -109,12 +109,18 @@ async def _connect(
         raise SSHConnectionError(str(err)) from err
 
 
-async def _sudo(conn: asyncssh.SSHClientConnection, command: str, password: str) -> None:
+async def _sudo(conn: asyncssh.SSHClientConnection, command: str, password: str, *, may_drop: bool = False) -> None:
+    """Runs a command with sudo. `may_drop`: the connection may end without an
+    exit status, as when the machine goes down; otherwise that is an error."""
     try:
         result = await conn.run(SUDO + command, input=password + "\n", timeout=COMMAND_TIMEOUT, check=False)
     except asyncssh.ProcessError as err:
         raise SSHSudoError(str(err)) from err
-    if result.exit_status not in (0, None):
+    if result.exit_status is None:
+        if may_drop:
+            return
+        raise SSHConnectionError("Connection closed before the command ended")
+    if result.exit_status != 0:
         error = str(result.stderr or result.stdout or "").strip()
         raise SSHSudoError(error or f"exit status {result.exit_status}")
 
@@ -124,6 +130,8 @@ async def check(host: str, port: int, username: str, password: str, host_key: st
     conn = await _connect(host, port, username, password, host_key)
     try:
         await _sudo(conn, CHECK, password)
+    except (OSError, asyncssh.Error) as err:
+        raise SSHConnectionError(str(err)) from err
     finally:
         conn.close()
         await conn.wait_closed()
@@ -137,7 +145,7 @@ async def power(action: PowerAction, host: str, port: int, username: str, passwo
     """
     conn = await _connect(host, port, username, password, host_key)
     try:
-        await _sudo(conn, COMMANDS[action], password)
+        await _sudo(conn, COMMANDS[action], password, may_drop=True)
     except SSHSudoError:
         raise
     except (OSError, asyncssh.Error) as err:

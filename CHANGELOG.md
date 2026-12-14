@@ -16,6 +16,13 @@ All notable changes to this project are documented here. The format follows
   shown when SSH is set up and when it changes; saving other options no longer
   logs in, and without a known key nothing is sent.
 
+### Fixed
+
+- SSH options: a connection dropped during the check no longer counts as a
+  success (it still does for a power off, which ends that way).
+- A message over 16 MB closes the connection to HyperHDR instead of filling
+  Home Assistant's memory.
+
 ## [0.1.0] - 2026-10-21
 
 First release, after seven betas tested against a real HyperHDR 22 and a
