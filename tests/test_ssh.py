@@ -30,6 +30,7 @@ class FakeMachine:
 
     sudo_needs_password: bool = True
     user_may_sudo: bool = True
+    drops_on_check: bool = False
     commands: list[str] = field(default_factory=list)
     sudo_inputs: list[str] = field(default_factory=list)
 
@@ -68,7 +69,7 @@ async def machine():
             process.exit(1)
             return
         target = command[len(prefix) :]
-        if target in ("systemctl poweroff", "systemctl reboot"):
+        if target in ("systemctl poweroff", "systemctl reboot") or state.drops_on_check:
             # The machine goes down: the connection drops without an exit status.
             process.channel.get_connection().abort()
             return
@@ -89,6 +90,13 @@ async def test_check_learns_the_host_key(machine) -> None:
     # A harmless command, with the password handed to sudo.
     assert machine.commands == ["sudo -S -p '' true"]
     assert machine.sudo_inputs == [PASSWORD + "\n"]
+
+
+async def test_check_needs_the_command_to_end(machine) -> None:
+    """Dropped without an exit status: only a power off may end like that."""
+    machine.drops_on_check = True
+    with pytest.raises(SSHConnectionError):
+        await check("127.0.0.1", machine.port, USER, PASSWORD)
 
 
 async def test_power_off(machine) -> None:
