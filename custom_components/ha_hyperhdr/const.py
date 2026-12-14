@@ -13,6 +13,8 @@ CONF_PERFORMANCE: Final = "performance"
 CONF_STREAM_FPS: Final = "stream_fps"
 CONF_LED_INTERVAL: Final = "led_interval"
 CONF_USE_SSL: Final = "use_ssl"
+#: SHA-256 of the certificate the user accepted (none: it is checked as a public one).
+CONF_SSL_FINGERPRINT: Final = "ssl_fingerprint"
 #: Names of the devices: "<prefix>-hub" and "<prefix>-<strip>" (options).
 CONF_NAME_PREFIX: Final = "name_prefix"
 #: Clean power off and restart of HyperHDR's machine, over SSH (options).
