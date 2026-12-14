@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows
 
 - `get_config`, `set_config` and `backup` are for Home Assistant's
   administrators (and automations): HyperHDR's configuration holds credentials.
+- A known HyperHDR announced at another address is no longer followed by itself:
+  the integration asks, as its password is sent there.
 
 ## [0.1.0] - 2026-10-21
 

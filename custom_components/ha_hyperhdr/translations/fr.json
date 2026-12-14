@@ -26,6 +26,10 @@
           "password": "Optionnel : vide, le mot de passe par défaut d’HyperHDR est essayé"
         }
       },
+      "moved": {
+        "title": "Nouvelle adresse d’HyperHDR",
+        "description": "{name} est injoignable sur {old}, et un serveur avec son identité a été trouvé sur {new}.\n\nNe valide que si ton HyperHDR a vraiment changé d’adresse : son mot de passe admin y sera envoyé."
+      },
       "reauth_confirm": {
         "title": "Mot de passe HyperHDR",
         "description": "HyperHDR sur {host} refuse les identifiants enregistrés (le mot de passe a changé ?).",
@@ -53,6 +57,7 @@
       "already_configured": "Ce HyperHDR est déjà configuré",
       "reauth_successful": "Identifiants mis à jour",
       "reconfigure_successful": "HyperHDR mis à jour",
+      "address_updated": "Adresse mise à jour",
       "wrong_server": "C’est un autre serveur HyperHDR",
       "cannot_connect": "Impossible de joindre HyperHDR"
     }

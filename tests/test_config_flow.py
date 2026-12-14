@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_TOKEN
 from homeassistant.core import HomeAssistant
@@ -180,3 +182,71 @@ async def test_options_ssh_errors(hass: HomeAssistant) -> None:
         assert result["type"] is FlowResultType.FORM
         assert result["errors"] == {"ssh": key}
     assert "ssh_username" not in entry.options
+
+
+def _entry(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="533f43e3", version=2, data={CONF_HOST: "10.0.0.20", CONF_PORT: 8090}
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+def _announced(host: str, usn: str = "uuid:533f43e3") -> SsdpServiceInfo:
+    return SsdpServiceInfo(
+        ssdp_usn=usn,
+        ssdp_st="urn:hyperhdr.eu:device:basic:1",
+        ssdp_location=f"http://{host}:8090/description.xml",
+        upnp={},
+    )
+
+
+async def _discover(hass: HomeAssistant, info: SsdpServiceInfo):
+    return await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_SSDP}, data=info)
+
+
+async def test_announced_address_is_not_taken_without_the_user(hass: HomeAssistant) -> None:
+    """Anyone on the network can announce the id of a server with their own address."""
+    entry = _entry(hass)
+    data = dict(entry.data)
+    result = await _discover(hass, _announced("10.0.0.66"))
+    assert result["step_id"] == "moved"
+    assert result["description_placeholders"] == {
+        "name": entry.title,
+        "old": "10.0.0.20:8090",
+        "new": "10.0.0.66:8090",
+    }
+    assert entry.data == data
+
+    # The user says it moved.
+    with patch(SETUP, return_value=True):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+        await hass.async_block_till_done()
+    assert result["reason"] == "address_updated"
+    assert entry.data == {**data, CONF_HOST: "10.0.0.66"}
+
+
+async def test_new_server_with_the_id_of_a_known_one(hass: HomeAssistant) -> None:
+    """Announced as a new server, it tells a known id once connected."""
+    entry = _entry(hass)
+    data = dict(entry.data)
+    result = await _discover(hass, _announced("10.0.0.66", "uuid:another"))
+    assert result["step_id"] == "discovery_confirm"
+    with patch(VALIDATE, return_value=RESULT):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "moved"
+    assert entry.data == data
+
+
+@pytest.mark.parametrize(("host", "connected"), [("10.0.0.20", False), ("10.0.0.66", True)])
+async def test_announced_server_already_there(hass: HomeAssistant, host: str, connected: bool) -> None:
+    """Same address, or connected where it is: nothing to ask."""
+    entry = _entry(hass)
+    data = dict(entry.data)
+    if connected:
+        entry.mock_state(hass, config_entries.ConfigEntryState.LOADED)
+        entry.runtime_data = SimpleNamespace(primary=SimpleNamespace(client=SimpleNamespace(connected=True)))
+    result = await _discover(hass, _announced(host))
+    assert result["reason"] == "already_configured"
+    assert entry.data == data
+    entry.mock_state(hass, config_entries.ConfigEntryState.NOT_LOADED)
